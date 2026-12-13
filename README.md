@@ -25,7 +25,9 @@ The script stops to ask a few things along the way:
 - whether to remove all pinned apps from the Dock
 - your password, for the firewall and Touch ID settings
 
-Anything that fails to install is listed in a summary at the end, and the script is safe to run again.
+Each step is numbered as it runs, and a summary at the end lists what was done, what was already in place, what is left to do by hand, and what failed. The script is safe to run again.
+
+Set `NO_COLOR=1` to turn off coloured output. To skip a step, comment out its line in the `STEPS` list at the bottom of the script.
 
 ## Dev Apps
 
@@ -116,9 +118,8 @@ Anything that fails to install is listed in a summary at the end, and the script
 
 ## Common Settings
 
-- Require password as soon as screensaver or sleep mode starts
 - Show filename extensions by default
-- Enable tap-to-click
+- Enable tap-to-click (built-in and Bluetooth trackpads)
 - Expand the save panel by default
 - Automatically quit printer app once the print jobs complete
 - Enable full keyboard access for all controls (e.g. enable Tab in modal dialogs)
