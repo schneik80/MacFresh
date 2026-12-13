@@ -1,28 +1,97 @@
 #!/bin/zsh
+# MacFresh - set up a new Mac. Run as your normal user, NOT with sudo.
+
+if [[ $EUID -eq 0 ]]; then
+    echo "Do not run this script with sudo. Homebrew refuses to run as root," >&2
+    echo "and settings would be applied to root instead of your account." >&2
+    exit 1
+fi
+
+# Anything that fails is collected here and reported at the end
+FAILED=()
+
+pause() {
+    read -s -k 1 "?$1"
+    echo
+}
+
+# Install packages one at a time so a single bad name can't block the rest
+brew_install() {
+    local pkg
+    for pkg in "$@"; do
+        brew install "$pkg" || FAILED+=("brew install $pkg")
+    done
+}
+
+# Clone a repo unless the destination already exists
+clone_once() {
+    if [[ -d "$2" ]]; then
+        echo "$2 already exists, skipping"
+    else
+        git clone "$1" "$2" || FAILED+=("git clone $1")
+    fi
+}
+
+# Append a line to a file unless it is already there
+add_line() {
+    grep -qxF -- "$1" "$2" 2>/dev/null || echo "$1" >> "$2"
+}
+
 echo "=== Starting setup ==="
 
 #Install Xcode command line tools
 echo "=== Installing Xcode command line tools ==="
-xcode-select —-install
-
-read -p "Press any key after Xcode is complete"
+if xcode-select -p &>/dev/null; then
+    echo "Xcode command line tools already installed"
+else
+    xcode-select --install
+    echo "Waiting for the Xcode command line tools install to finish..."
+    until xcode-select -p &>/dev/null; do
+        sleep 5
+    done
+fi
 echo "=== Xcode complete ==="
 
 #Check for Homebrew to be present, install if it's missing
 echo "=== Check for brew ==="
-if [[ $(command -v brew) == "" ]]; then
+find_brew() {
+    local candidate
+    for candidate in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+        if [[ -x $candidate ]]; then
+            echo "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
+if BREW=$(find_brew); then
+    eval "$("$BREW" shellenv)"
+    echo "Updating Homebrew"
+    brew update || FAILED+=("brew update")
+    brew upgrade || FAILED+=("brew upgrade")
+else
     echo "Installing Homebrew"
     /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-else
-    echo "Updating Homebrew"
-    brew update
-    brew upgrade
+    if ! BREW=$(find_brew); then
+        echo "Homebrew install failed, cannot continue." >&2
+        exit 1
+    fi
+    eval "$("$BREW" shellenv)"
 fi
+#Make brew available in future shells
+add_line "eval \"\$($BREW shellenv)\"" ~/.zprofile
 echo "=== brew complete ==="
 
-#Install Zsh & Oh My Zsh
-echo "=== Installing Oh My ZSH ==="
-curl -L http://install.ohmyz.sh | shsudo
+#Install Oh My Zsh
+echo "=== Installing Oh My Zsh ==="
+if [[ -d ~/.oh-my-zsh ]]; then
+    echo "Oh My Zsh already installed"
+else
+    #--unattended stops the installer from switching into a new shell mid-script
+    sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended \
+        || FAILED+=("Oh My Zsh install")
+fi
 echo "=== Zsh Complete ==="
 
 #Install Development apps
@@ -33,7 +102,6 @@ DevAPPS=(
     git-flow
     git-extras
     grip
-    markdown-service-tools
     glow
     visual-studio-code
     python3
@@ -41,11 +109,9 @@ DevAPPS=(
     iterm2
     wget
     node
-    npm
-    
 )
 
-brew install ${DevAPPS[@]}
+brew_install "${DevAPPS[@]}"
 echo "=== Dev apps installed ==="
 
 #Configure Git
@@ -55,18 +121,29 @@ git config --global user.email schneik80@gmail.com
 git config --global help.autocorrect 1
 #Use a sensible editor for git commit messages
 git config --global core.editor "nano"
-#clone sone zsh tools
-git clone https://github.com/zsh-users/zsh-autosuggestions ${ZSH_CUSTOM:-~/.oh-my-zsh/custom}/plugins/zsh-autosuggestions
-git clone https://github.com/zsh-users/zsh-syntax-highlighting.git ${ZSH_CUSTOM:-~/.oh-my-zsh/custom}/plugins/zsh-syntax-highlighting
+#Clone some zsh tools and enable them (only if Oh My Zsh is actually there)
+if [[ -d ~/.oh-my-zsh ]]; then
+    ZSH_PLUGINS="${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins"
+    clone_once https://github.com/zsh-users/zsh-autosuggestions "$ZSH_PLUGINS/zsh-autosuggestions"
+    clone_once https://github.com/zsh-users/zsh-syntax-highlighting.git "$ZSH_PLUGINS/zsh-syntax-highlighting"
+    if grep -q 'zsh-autosuggestions' ~/.zshrc 2>/dev/null; then
+        echo "zsh plugins already enabled"
+    elif grep -q '^plugins=(git)$' ~/.zshrc 2>/dev/null; then
+        sed -i '' 's/^plugins=(git)$/plugins=(git zsh-autosuggestions zsh-syntax-highlighting)/' ~/.zshrc
+    else
+        FAILED+=("enable zsh plugins: add zsh-autosuggestions zsh-syntax-highlighting to plugins=(...) in ~/.zshrc")
+    fi
+else
+    FAILED+=("zsh plugins (Oh My Zsh is not installed)")
+fi
 #Create source folder
-mkdir ~/Source
+mkdir -p ~/Source
 echo "=== Git complete ==="
 
 #Install Standard apps
 echo "=== Installing general apps ==="
 MyAPPS=(
     mas
-    cask
     google-chrome
     dropbox
     slack
@@ -78,7 +155,6 @@ MyAPPS=(
     ffmpeg
     vlc
     discord
-    barrier
     graphviz
     pandoc
     lastpass-cli
@@ -91,28 +167,27 @@ MyAPPS=(
     fzf
     byobu
     ranger
-    trash
     tree
     ncdu
     lnav
     ctop
     duti
     lftp
-    hh
-    neofetch
+    hstr
+    fastfetch
 )
 
-brew install ${MyAPPS[@]}
+brew_install "${MyAPPS[@]}"
 echo "=== General apps installed ==="
 
-alias top="btop"
+#Use btop in place of top in future shells
+add_line 'alias top="btop"' ~/.zshrc
 
 # Install Mac App Store apps
-echo "=== Installing MAC App Store apps ==="
-#   1289583905  Pixlemator pro
+echo "=== Installing Mac App Store apps ==="
+#   1289583905  Pixelmator Pro
 #   1563698880  Mirror Magnet
 #   1362171212  Caffeinated
-#   858446756  World Clock Pro
 #   1225570693  Ulysses
 #   457622435  Yoink
 #   1130783329  Archiver 3
@@ -121,9 +196,9 @@ echo "=== Installing MAC App Store apps ==="
 #   404705039  Graphic
 #   639386679  Vector 3
 #   1507782672 Pixea image viewer
-#   926036361 Lastpass Password App
+#   926036361 LastPass Password App
 #   1295203466 Microsoft Remote Desktop
- 
+
 MacAPPS=(
     1289583905
     1563698880
@@ -140,13 +215,21 @@ MacAPPS=(
     1295203466
 )
 
-echo "=== Installing MAC App Store apps ===."
-mas install ${MacAPPS[@]}
+if command -v mas &>/dev/null; then
+    #mas can only install apps already purchased with the signed-in Apple ID
+    pause "Sign in to the App Store app, then press any key to continue..."
+    for app in "${MacAPPS[@]}"; do
+        mas install "$app" || FAILED+=("mas install $app")
+    done
+else
+    FAILED+=("Mac App Store apps (mas is not installed)")
+fi
+echo "=== Mac App Store apps installed ==="
 
 echo "=== Cleaning up and setting default system settings ==="
 brew cleanup
 
-echo "=== set MAC OS prefrences ==="
+echo "=== Setting macOS preferences ==="
 # Require password as soon as screensaver or sleep mode starts
 defaults write com.apple.screensaver askForPassword -int 1
 defaults write com.apple.screensaver askForPasswordDelay -int 0
@@ -157,9 +240,6 @@ defaults write NSGlobalDomain AppleShowAllExtensions -bool true
 # Enable tap-to-click
 defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad Clicking -bool true
 defaults -currentHost write NSGlobalDomain com.apple.mouse.tapBehavior -int 1
-
-# Allow text selection in Quick Look
-defaults write com.apple.finder QLEnableTextSelection -bool TRUE
 
 # Expanding the save panel by default
 defaults write NSGlobalDomain NSNavPanelExpandedStateForSaveMode -bool true
@@ -196,8 +276,8 @@ defaults write com.apple.dock autohide-time-modifier -float 0
 # Preventing Time Machine from prompting to use new hard drives as backup volume
 defaults write com.apple.TimeMachine DoNotOfferNewDisksForBackup -bool true
 
-# Disable the sudden motion sensor as its not useful for SSDs
-sudo pmset -a sms 0
+#Restart Finder and Dock so the new settings take effect
+killall Finder Dock 2>/dev/null
 
 # Set Outlook to be default mail client
 # pip install pyobjc-framework-CoreServices
@@ -207,21 +287,24 @@ sudo pmset -a sms 0
 # exit()
 
 # set vscode for markdown and python
-duti -s com.microsoft.VSCode .md all
-duti -s com.microsoft.VSCode .mmd all
-duti -s com.microsoft.VSCode .mermaid all
-duti -s com.microsoft.VSCode .dot all
-duti -s com.microsoft.VSCode .sh all
+if command -v duti &>/dev/null; then
+    for ext in .md .mmd .mermaid .dot .sh .py .xml .nc .gcode; do
+        duti -s com.microsoft.VSCode "$ext" all || FAILED+=("duti $ext")
+    done
+else
+    FAILED+=("default app associations (duti is not installed)")
+fi
 
-duti -s com.microsoft.VSCode .py all
-duti -s com.microsoft.VSCode .xml all
+if (( ${#FAILED[@]} )); then
+    echo "=== Setup finished with ${#FAILED[@]} problem(s) ==="
+    for item in "${FAILED[@]}"; do
+        echo "  - $item"
+    done
+else
+    echo "=== Setup completed! ==="
+fi
 
-duti -s com.microsoft.VSCode .nc all
-duti -s com.microsoft.VSCode .gcode all
+pause "Press any key to continue..."
 
-echo "=== Setup completed! ==="
-
-read -p "Press any key to continue..."
-
-# Neofetch
-neofetch
+# System info
+command -v fastfetch &>/dev/null && fastfetch

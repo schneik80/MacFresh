@@ -1,6 +1,6 @@
 # MacFresh
 
-Install script to quickly setup common software and settings on Mac OS. Heavily uses [Homebrew "brew" Package Management](https://brew.sh/).
+Install script to quickly set up common software and settings on macOS. Heavily uses [Homebrew "brew" Package Management](https://brew.sh/).
 
 ### Instructions
 
@@ -8,11 +8,15 @@ Copy [this script](https://raw.githubusercontent.com/schneik80/MacFresh/main/mac
 
 Ensure the script is marked as executable:
 
-`$ sudo chmod 757 ./macfresh.sh`
+`$ chmod +x ./macfresh.sh`
 
-Run with system privileges:
+Run as your normal user. Do not use `sudo`: Homebrew refuses to run as root, and the script will exit if it is.
 
-`$ sudo ./macfresh.sh`
+`$ ./macfresh.sh`
+
+Sign in to the App Store before the Mac App Store step. `mas` can only install apps already purchased with your Apple ID.
+
+Anything that fails to install is listed in a summary at the end, and the script is safe to run again.
 
 ## Dev Apps
 
@@ -22,35 +26,30 @@ Run with system privileges:
 - [git-extras](https://formulae.brew.sh/formula/git-extras) : Extra tools for Git
 - [grip](https://formulae.brew.sh/formula/grip) : Open git README.md in a browser (Use with -b option to auto open
   browser)
-- [markdown-service-tools](https://formulae.brew.sh/formula/markdown-service-tools) : Collection of MACOS services for Markdown-formatted text
 - [glow](https://formulae.brew.sh/formula/glow) : Command line markdown with Pizzazz!
-- [visual-studio-code](https://formulae.brew.sh/formula/visual-studio-code) : VSCode IDE and test editor
+- [visual-studio-code](https://formulae.brew.sh/formula/visual-studio-code) : VSCode IDE and text editor
 - [python3](https://formulae.brew.sh/formula/python) : Python 3
 - [pyenv](https://formulae.brew.sh/formula/pyenv) : Python environment manager
 - [iterm2](https://formulae.brew.sh/formula/iterm2) : Terminal replacement with better ASCII character display
 - [wget](https://formulae.brew.sh/formula/wget) : Tools to get stuff
-- [node](https://formulae.brew.sh/formula/node) : Node Development tools
-- [npm](https://formulae.brew.sh/formula/npm) : Package management
+- [node](https://formulae.brew.sh/formula/node) : Node Development tools (includes npm)
 
 ## Standard Apps
 
-- [Cakebrew](https://formulae.brew.sh/cask/cakebrew) : Gui for Brew
 - [MAS](https://formulae.brew.sh/formula/mas) : CLI tool to install Mac App Store apps
-- [Cask](https://formulae.brew.sh/formula/cask) : Brew tools for App instals
-- [Google Chrome](goggle.com) : Google Chrome
-- [Dropbox](dropbox.com) : Dropbox
-- [Slack](slack.com) : Slack
-- [Zoom](zoom.com) : Zoom
-- [Microsoft Office 365](office365.com) : Office
-- [Draw.io](draw.io) : Diagramming
+- [Google Chrome](https://www.google.com/chrome/) : Google Chrome
+- [Dropbox](https://www.dropbox.com) : Dropbox
+- [Slack](https://slack.com) : Slack
+- [Zoom](https://zoom.us) : Zoom
+- [Microsoft Office 365](https://www.office.com) : Office
+- [Draw.io](https://www.drawio.com) : Diagramming
 - [Transmission](https://transmissionbt.com) : Torrent Client
-- [ffmpeg](https://formulae.brew.sh/formula/ffmpeg) : Mpeg utilities
-- [VLC](vlc.com) : VLC Media Player
-- [discord](discore.com) : Voice and Chat
-- [barrier](https://formulae.brew.sh/formula/barrier) : Share mouse and keyboard across devices
-- [graphviz](graphviz.com) : Graphing Library
-- [pandoc](pandoc.com) : Document utilities
-- [lastpass-cli](https://formulae.brew.sh/formula/lastpass-cli) : Command line tools for Lastpass
+- [ffmpeg](https://formulae.brew.sh/formula/ffmpeg) : MPEG utilities
+- [VLC](https://www.videolan.org/vlc/) : VLC Media Player
+- [discord](https://discord.com) : Voice and Chat
+- [graphviz](https://graphviz.org) : Graphing Library
+- [pandoc](https://pandoc.org) : Document utilities
+- [lastpass-cli](https://formulae.brew.sh/formula/lastpass-cli) : Command line tools for LastPass
 - [speedtest-cli](https://formulae.brew.sh/formula/speedtest-cli) : Command line speed test utility
 - [wifi-password](https://formulae.brew.sh/formula/wifi-password) : Display current SSID password
 - [btop](https://formulae.brew.sh/formula/btop) : Activity monitor
@@ -59,21 +58,19 @@ Run with system privileges:
 - [fzf](https://formulae.brew.sh/formula/fzf) : Fuzzy find
 - [byobu](https://formulae.brew.sh/formula/byobu) : Terminal super tools
 - [ranger](https://formulae.brew.sh/formula/ranger) : A cli file manager
-- [trash](https://formulae.brew.sh/formula/trash) : Trash files
 - [tree](https://formulae.brew.sh/formula/tree) : Visualize filesystem hierarchy
-- [ndcu](https://formulae.brew.sh/formula/ndcu) : Disk usage reports and large file navigation
+- [ncdu](https://formulae.brew.sh/formula/ncdu) : Disk usage reports and large file navigation
 - [lnav](https://formulae.brew.sh/formula/lnav) : Log file navigation
-- [dozer](https://formulae.brew.sh/formula/dozer) : MAC OS menubar manager
 - [ctop](https://formulae.brew.sh/formula/ctop) : Docker container monitor
-- [dtui](https://formulae.brew.sh/formula/duti) : Select default apps for documents and URL schemes on macOS
-- [lftp](https://formulae.brew.sh/formula/duti) : CLI ftp
-- [hh](https://formulae.brew.sh/formula/hh) : Command history search
-- [neofetch](https://formulae.brew.sh/formula/neofetch) : System Info
+- [duti](https://formulae.brew.sh/formula/duti) : Select default apps for documents and URL schemes on macOS
+- [lftp](https://formulae.brew.sh/formula/lftp) : CLI ftp
+- [hstr](https://formulae.brew.sh/formula/hstr) : Command history search (run as `hstr`)
+- [fastfetch](https://formulae.brew.sh/formula/fastfetch) : System Info
 
 ## Mac App Store Apps
 
-- Pixlemator pro : Image Editing
-- Mirror Magnet : Overly camera on screen
+- Pixelmator Pro : Image Editing
+- Mirror Magnet : Overlay camera on screen
 - Caffeinated : Anti Sleep App
 - Ulysses : Writing App
 - Yoink : Improved Drag and Drop
@@ -81,9 +78,9 @@ Run with system privileges:
 - Screenium 3 : Capture your screen as video
 - Cinch : Snap windows in different arrangements
 - Graphic : Vector Drawing
-- Vector 3 -: Record & Edit Audio
-- Pixel : Image viewing
-- Lastpass Password Manager
+- Vector 3 : Record & Edit Audio
+- Pixea : Image viewing
+- LastPass Password Manager
 - Microsoft Remote Desktop
 
 ## Common Settings
@@ -91,7 +88,6 @@ Run with system privileges:
 - Require password as soon as screensaver or sleep mode starts
 - Show filename extensions by default
 - Enable tap-to-click
-- Allow text selection in Quick Look
 - Expand the save panel by default
 - Automatically quit printer app once the print jobs complete
 - Enable full keyboard access for all controls (e.g. enable Tab in modal dialogs)
@@ -102,7 +98,6 @@ Run with system privileges:
 - Speed up Mission Control animations and grouping windows by application
 - Setting Dock to auto-hide and removing the auto-hiding delay
 - Prevent Time Machine from prompting to use new hard drives as backup volume
-- Disable the sudden motion sensor as its not useful for SSDs
 
 
 ## pyenv
