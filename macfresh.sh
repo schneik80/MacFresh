@@ -16,8 +16,9 @@ for arg in "$@"; do
             DRY_RUN=1
             ;;
         -h|--help)
-            echo "Usage: ${0:t} [--dry-run]"
+            echo "Usage: macfresh.sh [--dry-run] [--help]"
             echo "  -n, --dry-run   Show what would be done without changing anything"
+            echo "  -h, --help      Show this help"
             exit 0
             ;;
         *)
@@ -27,8 +28,12 @@ for arg in "$@"; do
     esac
 done
 
-# Folder this script lives in (must be read here; inside a function $0 is the function name)
-SCRIPT_DIR=${0:A:h}
+# Folder this script lives in (must be read here; inside a function $0 is the function name).
+# Left empty when the script was not started from a file, as with the one-line install.
+SCRIPT_DIR=""
+if [[ -f ${0:A} ]]; then
+    SCRIPT_DIR=${0:A:h}
+fi
 
 # ---------------------------------------------------------------------------
 # Output helpers
@@ -285,8 +290,8 @@ install_oh_my_zsh() {
 install_apps() {
     local brewfile="$SCRIPT_DIR/Brewfile" missing line
 
-    if [[ ! -f $brewfile ]]; then
-        # Script was copied on its own, so fetch the Brewfile that goes with it
+    if [[ -z $SCRIPT_DIR || ! -f $brewfile ]]; then
+        # No Brewfile alongside the script, so fetch the one that goes with it
         brewfile=$(mktemp)
         curl -fsSL https://raw.githubusercontent.com/schneik80/MacFresh/main/Brewfile -o "$brewfile" \
             || die "Could not download the Brewfile, cannot continue."
