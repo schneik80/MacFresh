@@ -6,6 +6,8 @@ Install script to quickly set up common software and settings on macOS. Heavily 
 
 Copy [this script](https://raw.githubusercontent.com/schneik80/MacFresh/main/macfresh.sh) to a new Mac home directory.
 
+The apps it installs are listed in the [Brewfile](Brewfile). If the Brewfile is not next to the script, the script downloads it from this repository.
+
 Ensure the script is marked as executable:
 
 `$ chmod +x ./macfresh.sh`
@@ -14,7 +16,14 @@ Run as your normal user. Do not use `sudo`: Homebrew refuses to run as root, and
 
 `$ ./macfresh.sh`
 
-Sign in to the App Store before the Mac App Store step. `mas` can only install apps already purchased with your Apple ID.
+The script stops to ask a few things along the way:
+
+- to sign in to the App Store (`mas` can only install apps already purchased with your Apple ID)
+- your git name and email, if they are not already set
+- a passphrase for a new SSH key, if `~/.ssh/id_ed25519` does not exist
+- GitHub sign-in through `gh auth login` (choose SSH and it offers to upload the key)
+- whether to remove all pinned apps from the Dock
+- your password, for the firewall and Touch ID settings
 
 Anything that fails to install is listed in a summary at the end, and the script is safe to run again.
 
@@ -27,12 +36,22 @@ Anything that fails to install is listed in a summary at the end, and the script
 - [grip](https://formulae.brew.sh/formula/grip) : Open git README.md in a browser (Use with -b option to auto open
   browser)
 - [glow](https://formulae.brew.sh/formula/glow) : Command line markdown with Pizzazz!
-- [visual-studio-code](https://formulae.brew.sh/formula/visual-studio-code) : VSCode IDE and text editor
+- [zed](https://formulae.brew.sh/cask/zed) : Zed code editor
+- [desktop-plus](https://github.com/desktop-plus/desktop-plus) : Desktop Plus, a GitHub Desktop fork (installed from the `desktop-plus/tap` Homebrew tap)
 - [python3](https://formulae.brew.sh/formula/python) : Python 3
 - [pyenv](https://formulae.brew.sh/formula/pyenv) : Python environment manager
 - [iterm2](https://formulae.brew.sh/formula/iterm2) : Terminal replacement with better ASCII character display
 - [wget](https://formulae.brew.sh/formula/wget) : Tools to get stuff
 - [node](https://formulae.brew.sh/formula/node) : Node Development tools (includes npm)
+- [uv](https://formulae.brew.sh/formula/uv) : Fast Python package and environment manager
+- [shellcheck](https://formulae.brew.sh/formula/shellcheck) : Lint shell scripts
+- [git-delta](https://formulae.brew.sh/formula/git-delta) : Readable git diffs (set as the git pager)
+- [lazygit](https://formulae.brew.sh/formula/lazygit) : Terminal UI for git
+- [orbstack](https://formulae.brew.sh/cask/orbstack) : Docker containers and Linux machines
+- [claude](https://formulae.brew.sh/cask/claude) : Claude desktop app
+- [claude-code](https://formulae.brew.sh/cask/claude-code) : Claude Code command line
+- [autodesk-fusion](https://formulae.brew.sh/cask/autodesk-fusion) : Autodesk Fusion CAD/CAM
+- [font-fira-code](https://formulae.brew.sh/cask/font-fira-code) : Fira Code font, set as the font in Zed and in a "MacFresh" iTerm2 profile
 
 ## Standard Apps
 
@@ -49,7 +68,7 @@ Anything that fails to install is listed in a summary at the end, and the script
 - [discord](https://discord.com) : Voice and Chat
 - [graphviz](https://graphviz.org) : Graphing Library
 - [pandoc](https://pandoc.org) : Document utilities
-- [lastpass-cli](https://formulae.brew.sh/formula/lastpass-cli) : Command line tools for LastPass
+- [bitwarden-cli](https://formulae.brew.sh/formula/bitwarden-cli) : Command line tools for Bitwarden (run as `bw`)
 - [speedtest-cli](https://formulae.brew.sh/formula/speedtest-cli) : Command line speed test utility
 - [wifi-password](https://formulae.brew.sh/formula/wifi-password) : Display current SSID password
 - [btop](https://formulae.brew.sh/formula/btop) : Activity monitor
@@ -66,6 +85,18 @@ Anything that fails to install is listed in a summary at the end, and the script
 - [lftp](https://formulae.brew.sh/formula/lftp) : CLI ftp
 - [hstr](https://formulae.brew.sh/formula/hstr) : Command history search (run as `hstr`)
 - [fastfetch](https://formulae.brew.sh/formula/fastfetch) : System Info
+- [ripgrep](https://formulae.brew.sh/formula/ripgrep) : Fast text search (run as `rg`)
+- [fd](https://formulae.brew.sh/formula/fd) : Fast file find
+- [bat](https://formulae.brew.sh/formula/bat) : `cat` with syntax highlighting
+- [eza](https://formulae.brew.sh/formula/eza) : Modern `ls` (aliased to `ls` and `la`)
+- [zoxide](https://formulae.brew.sh/formula/zoxide) : Smarter `cd` (takes over `cd`, adds `cdi`)
+- [jq](https://formulae.brew.sh/formula/jq) : JSON on the command line
+- [rectangle](https://formulae.brew.sh/cask/rectangle) : Window snapping
+- [stats](https://formulae.brew.sh/cask/stats) : Menu bar system monitor
+- [jordanbaird-ice](https://formulae.brew.sh/cask/jordanbaird-ice) : Menu bar manager
+- [tailscale-app](https://formulae.brew.sh/cask/tailscale-app) : Private network between your devices
+- [the-unarchiver](https://formulae.brew.sh/cask/the-unarchiver) : Open any archive
+- [appcleaner](https://formulae.brew.sh/cask/appcleaner) : Fully uninstall apps
 
 ## Mac App Store Apps
 
@@ -80,7 +111,7 @@ Anything that fails to install is listed in a summary at the end, and the script
 - Graphic : Vector Drawing
 - Vector 3 : Record & Edit Audio
 - Pixea : Image viewing
-- LastPass Password Manager
+- Bitwarden Password Manager
 - Microsoft Remote Desktop
 
 ## Common Settings
@@ -98,6 +129,30 @@ Anything that fails to install is listed in a summary at the end, and the script
 - Speed up Mission Control animations and grouping windows by application
 - Setting Dock to auto-hide and removing the auto-hiding delay
 - Prevent Time Machine from prompting to use new hard drives as backup volume
+- Fast key repeat (press-and-hold accents stay on)
+- Turn off autocorrect, smart quotes and smart dashes
+- Finder: show path bar and status bar, search the current folder, folders on top, show `~/Library`
+- Save screenshots to `~/Screenshots`
+- Hide recent apps in the Dock
+- Optionally remove all pinned apps from the Dock
+- Turn on the firewall (asks for your password)
+- Allow Touch ID for `sudo` (asks for your password)
+
+## Shell Profile
+
+The script adds these to `~/.zshrc`:
+
+- `top` runs `btop`
+- `ls` and `la` run `eza`
+- `cd` is handled by zoxide (`z`), and `cdi` is the interactive picker (`zi`)
+- fzf key bindings and completion
+
+## Git Settings
+
+- Name and email are asked for if not already set
+- Default branch `main`, rebase on pull
+- `delta` as the diff pager
+- A new `ed25519` SSH key, stored in the macOS keychain, and GitHub sign-in with `gh`
 
 
 ## pyenv
