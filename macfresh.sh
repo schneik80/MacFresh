@@ -8,6 +8,25 @@ if [[ $EUID -eq 0 ]]; then
     exit 1
 fi
 
+# Options
+DRY_RUN=0
+for arg in "$@"; do
+    case $arg in
+        -n|--dry-run)
+            DRY_RUN=1
+            ;;
+        -h|--help)
+            echo "Usage: ${0:t} [--dry-run]"
+            echo "  -n, --dry-run   Show what would be done without changing anything"
+            exit 0
+            ;;
+        *)
+            echo "Unknown option: $arg (try --help)" >&2
+            exit 1
+            ;;
+    esac
+done
+
 # Folder this script lives in (must be read here; inside a function $0 is the function name)
 SCRIPT_DIR=${0:A:h}
 
@@ -37,16 +56,23 @@ FAILED=()
 STEP_NUM=0
 STEP_TOTAL=0
 
+# Set once Homebrew is really installed and loaded (stays 0 in a dry run on a Mac without it)
+HAVE_BREW=0
+
 # Numbered header for each step
 step() {
     STEP_NUM=$((STEP_NUM + 1))
     printf '\n%s\n' "${BOLD}${BLUE}[${STEP_NUM}/${STEP_TOTAL}] $1${RESET}"
 }
 
-# Something was done
+# Something was done (or, in a dry run, would be done)
 ok() {
     DONE+=("$1")
-    printf '%s\n' "  ${GREEN}✓${RESET} $1"
+    if (( DRY_RUN )); then
+        printf '%s\n' "  ${GREEN}○${RESET} $1 ${DIM}(dry run)${RESET}"
+    else
+        printf '%s\n' "  ${GREEN}✓${RESET} $1"
+    fi
 }
 
 # Nothing to do, it was already in place
@@ -78,11 +104,25 @@ die() {
     exit 1
 }
 
+# Run a command that changes something. In a dry run, print it instead.
+run() {
+    if (( DRY_RUN )); then
+        print -r -- "  ${DIM}would run: ${(q-)@}${RESET}"
+        return 0
+    fi
+    "$@"
+}
+
+# True if a command is available. A dry run assumes the earlier steps installed it.
+have() {
+    (( DRY_RUN )) || command -v "$1" &>/dev/null
+}
+
 # Run a command and report it: try "Description" command args...
 try() {
     local description=$1
     shift
-    if "$@"; then
+    if run "$@"; then
         ok "$description"
     else
         fail "$description"
@@ -91,12 +131,20 @@ try() {
 
 # Wait for a single key press
 pause() {
+    if (( DRY_RUN )); then
+        note "would wait for a key: $1"
+        return 0
+    fi
     read -s -k 1 "?  ${BOLD}$1${RESET}"
     echo
 }
 
 # Ask a yes/no question; anything but y means no
 confirm() {
+    if (( DRY_RUN )); then
+        note "would ask: $1 (a dry run answers no)"
+        return 1
+    fi
     read -q "?  ${BOLD}$1 [y/N]${RESET} "
     local answer=$?
     echo
@@ -114,7 +162,22 @@ clone_once() {
 
 # Append a line to a file unless it is already there
 add_line() {
-    grep -qxF -- "$1" "$2" 2>/dev/null || echo "$1" >> "$2"
+    grep -qxF -- "$1" "$2" 2>/dev/null && return 0
+    if (( DRY_RUN )); then
+        note "would add to $2: $1"
+    else
+        echo "$1" >> "$2"
+    fi
+}
+
+# Write standard input to a file: write_file PATH
+write_file() {
+    if (( DRY_RUN )); then
+        note "would write $1"
+        cat > /dev/null
+    else
+        mkdir -p "${1:h}" && cat > "$1"
+    fi
 }
 
 # Print one group of the summary: print_group COLOUR "Title" items...
@@ -135,6 +198,11 @@ print_group() {
 install_xcode() {
     if xcode-select -p &>/dev/null; then
         skip "Xcode command line tools already installed"
+        return
+    fi
+
+    if (( DRY_RUN )); then
+        ok "Xcode command line tools installed"
         return
     fi
 
@@ -166,15 +234,21 @@ install_homebrew() {
     local installer
     if BREW=$(find_brew); then
         eval "$("$BREW" shellenv)"
+        HAVE_BREW=1
         skip "Homebrew already installed"
         try "Update Homebrew" brew update
         try "Upgrade installed packages" brew upgrade
+    elif (( DRY_RUN )); then
+        # Assume the usual Apple Silicon location for the rest of the dry run
+        BREW=/opt/homebrew/bin/brew
+        ok "Homebrew installed"
     else
         installer=$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh) \
             || die "Could not download the Homebrew installer, cannot continue."
         /bin/bash -c "$installer"
         BREW=$(find_brew) || die "Homebrew install failed, cannot continue."
         eval "$("$BREW" shellenv)"
+        HAVE_BREW=1
         ok "Homebrew installed"
     fi
 
@@ -185,6 +259,11 @@ install_homebrew() {
 install_oh_my_zsh() {
     if [[ -d ~/.oh-my-zsh ]]; then
         skip "Oh My Zsh already installed"
+        return
+    fi
+
+    if (( DRY_RUN )); then
+        ok "Oh My Zsh installed"
         return
     fi
 
@@ -217,6 +296,25 @@ install_apps() {
     # mas can only install apps already purchased with the signed-in Apple ID
     pause "Sign in to the App Store app, then press any key to continue..."
 
+    if (( DRY_RUN )); then
+        # Nothing is installed; with Homebrew present, ask it what is missing
+        note "would run: brew bundle install --file=$brewfile"
+        if (( HAVE_BREW )); then
+            missing=$(brew bundle check --verbose --file="$brewfile" 2>&1 | grep '^→')
+            if [[ -n $missing ]]; then
+                while IFS= read -r line; do
+                    note "would install: ${line#→ }"
+                done <<< "$missing"
+                ok "Missing Brewfile entries installed"
+            else
+                skip "Everything in the Brewfile already installed"
+            fi
+        else
+            ok "All $(grep -cE '^(tap|brew|cask|mas) ' "$brewfile") Brewfile entries installed"
+        fi
+        return
+    fi
+
     # brew bundle keeps going past a failed entry; afterwards list whatever is still missing
     if brew bundle install --file="$brewfile"; then
         ok "Everything in the Brewfile installed"
@@ -240,6 +338,8 @@ configure_git() {
     # Ask for identity only if it is not already set
     if [[ -n $(git config --global user.name) ]]; then
         skip "Git user name already set"
+    elif (( DRY_RUN )); then
+        note "would ask for your git user name"
     else
         read "name?  ${BOLD}Git user name:${RESET} "
         if [[ -n $name ]]; then
@@ -250,6 +350,8 @@ configure_git() {
     fi
     if [[ -n $(git config --global user.email) ]]; then
         skip "Git email already set"
+    elif (( DRY_RUN )); then
+        note "would ask for your git email"
     else
         read "email?  ${BOLD}Git email:${RESET} "
         if [[ -n $email ]]; then
@@ -259,26 +361,26 @@ configure_git() {
         fi
     fi
 
-    git config --global help.autocorrect 1
+    run git config --global help.autocorrect 1
     # Use a sensible editor for git commit messages
-    git config --global core.editor "nano"
-    git config --global init.defaultBranch main
-    git config --global pull.rebase true
+    run git config --global core.editor "nano"
+    run git config --global init.defaultBranch main
+    run git config --global pull.rebase true
     ok "Git defaults set"
 
     # Show diffs with delta
-    if command -v delta &>/dev/null; then
-        git config --global core.pager delta
-        git config --global interactive.diffFilter "delta --color-only"
-        git config --global delta.navigate true
-        git config --global merge.conflictStyle zdiff3
+    if have delta; then
+        run git config --global core.pager delta
+        run git config --global interactive.diffFilter "delta --color-only"
+        run git config --global delta.navigate true
+        run git config --global merge.conflictStyle zdiff3
         ok "delta set as the git pager"
     else
         fail "Set delta as the git pager (delta is not installed)"
     fi
 
     # Create source folder
-    mkdir -p ~/Source
+    run mkdir -p ~/Source
 }
 
 setup_ssh_github() {
@@ -287,27 +389,33 @@ setup_ssh_github() {
     if [[ -f $ssh_key ]]; then
         skip "SSH key already exists"
     else
-        mkdir -p ~/.ssh && chmod 700 ~/.ssh
+        run mkdir -p ~/.ssh
+        run chmod 700 ~/.ssh
         note "ssh-keygen will ask for a passphrase"
         try "Create SSH key" ssh-keygen -t ed25519 -C "$(git config --global user.email)" -f "$ssh_key"
     fi
 
-    if [[ -f $ssh_key ]]; then
+    # A dry run carries on as if the key had just been created
+    if [[ -f $ssh_key ]] || (( DRY_RUN )); then
         # Keep the passphrase in the macOS keychain
         if ! grep -q 'UseKeychain' ~/.ssh/config 2>/dev/null; then
-            printf 'Host *\n  AddKeysToAgent yes\n  UseKeychain yes\n  IdentityFile ~/.ssh/id_ed25519\n' >> ~/.ssh/config
-            chmod 600 ~/.ssh/config
+            if (( DRY_RUN )); then
+                note "would add a keychain block to ~/.ssh/config"
+            else
+                printf 'Host *\n  AddKeysToAgent yes\n  UseKeychain yes\n  IdentityFile ~/.ssh/id_ed25519\n' >> ~/.ssh/config
+                chmod 600 ~/.ssh/config
+            fi
         fi
         try "Add SSH key to the keychain" ssh-add --apple-use-keychain "$ssh_key"
     fi
 
-    if ! command -v gh &>/dev/null; then
+    if ! have gh; then
         fail "Sign in to GitHub (gh is not installed)"
     elif gh auth status &>/dev/null; then
         skip "Already signed in to GitHub"
     else
         note "Choose SSH as the protocol and gh will offer to upload the key"
-        if gh auth login; then
+        if run gh auth login; then
             ok "Signed in to GitHub"
         else
             todo "Sign in to GitHub: gh auth login"
@@ -329,7 +437,12 @@ configure_shell() {
 
     # zsh plugins only make sense if Oh My Zsh is actually there
     if [[ ! -d ~/.oh-my-zsh ]]; then
-        fail "Install zsh plugins (Oh My Zsh is not installed)"
+        if (( DRY_RUN )); then
+            # Oh My Zsh would exist by now in a real run
+            ok "zsh plugins cloned and enabled"
+        else
+            fail "Install zsh plugins (Oh My Zsh is not installed)"
+        fi
         return
     fi
 
@@ -351,8 +464,7 @@ configure_fonts() {
     # Zed: only write settings if there are none, never overwrite yours
     local zed_settings=~/.config/zed/settings.json
     if [[ ! -f $zed_settings ]]; then
-        mkdir -p ~/.config/zed
-        cat > "$zed_settings" <<'ZED'
+        write_file "$zed_settings" <<'ZED'
 {
   "buffer_font_family": "Fira Code",
   "terminal": {
@@ -373,8 +485,7 @@ ZED
     if [[ -f $iterm_profiles/macfresh.json ]]; then
         skip "iTerm2 MacFresh profile already exists"
     else
-        mkdir -p "$iterm_profiles"
-        cat > "$iterm_profiles/macfresh.json" <<ITERM
+        write_file "$iterm_profiles/macfresh.json" <<ITERM
 {
   "Profiles": [
     {
@@ -386,7 +497,7 @@ ZED
   ]
 }
 ITERM
-        defaults write com.googlecode.iterm2 "Default Bookmark Guid" -string "$iterm_guid"
+        run defaults write com.googlecode.iterm2 "Default Bookmark Guid" -string "$iterm_guid"
         ok "Fira Code set in a MacFresh iTerm2 profile"
     fi
 }
@@ -394,85 +505,85 @@ ITERM
 configure_macos() {
     # --- Keyboard, trackpad and typing ---
     # Enable tap-to-click on the built-in trackpad and on Bluetooth trackpads
-    defaults write com.apple.AppleMultitouchTrackpad Clicking -bool true
-    defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad Clicking -bool true
-    defaults -currentHost write NSGlobalDomain com.apple.mouse.tapBehavior -int 1
+    run defaults write com.apple.AppleMultitouchTrackpad Clicking -bool true
+    run defaults write com.apple.driver.AppleBluetoothMultitouch.trackpad Clicking -bool true
+    run defaults -currentHost write NSGlobalDomain com.apple.mouse.tapBehavior -int 1
 
     # Full keyboard access for all controls (e.g. enable Tab in modal dialogs)
-    defaults write NSGlobalDomain AppleKeyboardUIMode -int 3
+    run defaults write NSGlobalDomain AppleKeyboardUIMode -int 3
 
     # Fast key repeat (press-and-hold accents stay on, so this applies to arrows, delete, etc.)
-    defaults write NSGlobalDomain KeyRepeat -int 2
-    defaults write NSGlobalDomain InitialKeyRepeat -int 15
+    run defaults write NSGlobalDomain KeyRepeat -int 2
+    run defaults write NSGlobalDomain InitialKeyRepeat -int 15
 
     # Turn off autocorrect, smart quotes and smart dashes
-    defaults write NSGlobalDomain NSAutomaticSpellingCorrectionEnabled -bool false
-    defaults write NSGlobalDomain NSAutomaticQuoteSubstitutionEnabled -bool false
-    defaults write NSGlobalDomain NSAutomaticDashSubstitutionEnabled -bool false
+    run defaults write NSGlobalDomain NSAutomaticSpellingCorrectionEnabled -bool false
+    run defaults write NSGlobalDomain NSAutomaticQuoteSubstitutionEnabled -bool false
+    run defaults write NSGlobalDomain NSAutomaticDashSubstitutionEnabled -bool false
 
     # --- Finder ---
     # Show filename extensions
-    defaults write NSGlobalDomain AppleShowAllExtensions -bool true
+    run defaults write NSGlobalDomain AppleShowAllExtensions -bool true
 
     # Path bar, status bar, search the current folder, folders on top, show ~/Library
-    defaults write com.apple.finder ShowPathbar -bool true
-    defaults write com.apple.finder ShowStatusBar -bool true
-    defaults write com.apple.finder FXDefaultSearchScope -string "SCcf"
-    defaults write com.apple.finder _FXSortFoldersFirst -bool true
-    chflags nohidden ~/Library
+    run defaults write com.apple.finder ShowPathbar -bool true
+    run defaults write com.apple.finder ShowStatusBar -bool true
+    run defaults write com.apple.finder FXDefaultSearchScope -string "SCcf"
+    run defaults write com.apple.finder _FXSortFoldersFirst -bool true
+    run chflags nohidden ~/Library
 
     # Show icons for hard drives, servers, and removable media on the desktop
-    defaults write com.apple.finder ShowExternalHardDrivesOnDesktop -bool true
+    run defaults write com.apple.finder ShowExternalHardDrivesOnDesktop -bool true
 
     # Use column view in all Finder windows
-    defaults write com.apple.finder FXPreferredViewStyle Clmv
+    run defaults write com.apple.finder FXPreferredViewStyle Clmv
 
     # Avoid creating .DS_Store files on network volumes
-    defaults write com.apple.desktopservices DSDontWriteNetworkStores -bool true
+    run defaults write com.apple.desktopservices DSDontWriteNetworkStores -bool true
 
     # --- Dock and Mission Control ---
     # Auto-hide the Dock with no delay
-    defaults write com.apple.dock autohide -bool true
-    defaults write com.apple.dock autohide-delay -float 0
-    defaults write com.apple.dock autohide-time-modifier -float 0
+    run defaults write com.apple.dock autohide -bool true
+    run defaults write com.apple.dock autohide-delay -float 0
+    run defaults write com.apple.dock autohide-time-modifier -float 0
 
     # Hide recent apps in the Dock
-    defaults write com.apple.dock show-recents -bool false
+    run defaults write com.apple.dock show-recents -bool false
 
     # Speed up Mission Control animations and group windows by application
-    defaults write com.apple.dock expose-animation-duration -float 0.1
-    defaults write com.apple.dock "expose-group-by-app" -bool true
+    run defaults write com.apple.dock expose-animation-duration -float 0.1
+    run defaults write com.apple.dock "expose-group-by-app" -bool true
 
     # --- Save, print and screenshots ---
     # Expand the save and print panels
-    defaults write NSGlobalDomain NSNavPanelExpandedStateForSaveMode -bool true
-    defaults write NSGlobalDomain PMPrintingExpandedStateForPrint -bool true
-    defaults write NSGlobalDomain PMPrintingExpandedStateForPrint2 -bool true
+    run defaults write NSGlobalDomain NSNavPanelExpandedStateForSaveMode -bool true
+    run defaults write NSGlobalDomain PMPrintingExpandedStateForPrint -bool true
+    run defaults write NSGlobalDomain PMPrintingExpandedStateForPrint2 -bool true
 
     # Quit the printer app once the print jobs complete
-    defaults write com.apple.print.PrintingPrefs "Quit When Finished" -bool true
+    run defaults write com.apple.print.PrintingPrefs "Quit When Finished" -bool true
 
     # Save screenshots to ~/Screenshots instead of the Desktop
-    mkdir -p ~/Screenshots
-    defaults write com.apple.screencapture location -string "$HOME/Screenshots"
+    run mkdir -p ~/Screenshots
+    run defaults write com.apple.screencapture location -string "$HOME/Screenshots"
 
     # --- Display and backups ---
     # Subpixel font rendering on non-Apple LCDs
-    defaults write NSGlobalDomain AppleFontSmoothing -int 2
+    run defaults write NSGlobalDomain AppleFontSmoothing -int 2
 
     # Stop Time Machine from offering new hard drives as backup volumes
-    defaults write com.apple.TimeMachine DoNotOfferNewDisksForBackup -bool true
+    run defaults write com.apple.TimeMachine DoNotOfferNewDisksForBackup -bool true
 
     ok "macOS preferences applied"
 
     # Optionally start with an empty Dock (asked every run, default is no)
     if confirm "Remove all pinned apps from the Dock?"; then
-        defaults write com.apple.dock persistent-apps -array
+        run defaults write com.apple.dock persistent-apps -array
         ok "Dock cleared"
     fi
 
     # Restart Finder, Dock and the menu bar so the new settings take effect
-    killall Finder Dock SystemUIServer 2>/dev/null
+    run killall Finder Dock SystemUIServer 2>/dev/null
 }
 
 configure_security() {
@@ -485,18 +596,15 @@ configure_security() {
     if [[ -f /etc/pam.d/sudo_local ]]; then
         skip "/etc/pam.d/sudo_local already exists, left alone"
     elif [[ -f /etc/pam.d/sudo_local.template ]]; then
-        if echo "auth       sufficient     pam_tid.so" | sudo tee /etc/pam.d/sudo_local >/dev/null; then
-            ok "Touch ID enabled for sudo"
-        else
-            fail "Enable Touch ID for sudo"
-        fi
+        try "Enable Touch ID for sudo" \
+            sudo sh -c 'echo "auth       sufficient     pam_tid.so" > /etc/pam.d/sudo_local'
     else
         fail "Enable Touch ID for sudo (this macOS version has no sudo_local support)"
     fi
 }
 
 set_default_apps() {
-    if ! command -v duti &>/dev/null; then
+    if ! have duti; then
         fail "Set Zed as the default editor (duti is not installed)"
         return
     fi
@@ -504,7 +612,7 @@ set_default_apps() {
     # Open markdown, diagrams, scripts and CNC files in Zed
     local ext problems=0
     for ext in .md .mmd .mermaid .dot .sh .py .xml .nc .gcode; do
-        if ! duti -s dev.zed.Zed "$ext" all; then
+        if ! run duti -s dev.zed.Zed "$ext" all; then
             fail "Set Zed as the default app for $ext"
             problems=1
         fi
@@ -514,12 +622,20 @@ set_default_apps() {
 
 print_summary() {
     printf '\n%s\n' "${BOLD}${BLUE}Summary${RESET}"
-    print_group "$GREEN" "Done" "${DONE[@]}"
+    if (( DRY_RUN )); then
+        print_group "$GREEN" "Would do" "${DONE[@]}"
+    else
+        print_group "$GREEN" "Done" "${DONE[@]}"
+    fi
     print_group "$DIM" "Already in place" "${SKIPPED[@]}"
     print_group "$YELLOW" "To do by hand" "${TODO[@]}"
     print_group "$RED" "Failed" "${FAILED[@]}"
 
     echo
+    if (( DRY_RUN )); then
+        printf '%s\n' "${BOLD}Dry run finished. Nothing was changed.${RESET}"
+        return
+    fi
     if (( ${#FAILED[@]} )); then
         printf '%s\n' "${BOLD}${RED}Setup finished with ${#FAILED[@]} problem(s).${RESET} Fix them and run the script again."
     elif (( ${#TODO[@]} )); then
@@ -549,7 +665,11 @@ STEPS=(
 )
 STEP_TOTAL=$(( ${#STEPS[@]} / 2 ))
 
-printf '%s\n' "${BOLD}MacFresh${RESET} ${DIM}- setting up this Mac${RESET}"
+if (( DRY_RUN )); then
+    printf '%s\n' "${BOLD}MacFresh${RESET} ${YELLOW}- DRY RUN, nothing will be changed${RESET}"
+else
+    printf '%s\n' "${BOLD}MacFresh${RESET} ${DIM}- setting up this Mac${RESET}"
+fi
 
 for (( i = 1; i < ${#STEPS[@]}; i += 2 )); do
     step "${STEPS[i+1]}"

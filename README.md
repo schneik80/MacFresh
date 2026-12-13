@@ -27,6 +27,12 @@ The script stops to ask a few things along the way:
 
 Each step is numbered as it runs, and a summary at the end lists what was done, what was already in place, what is left to do by hand, and what failed. The script is safe to run again.
 
+To see what the script would do without changing anything, run a dry run:
+
+`$ ./macfresh.sh --dry-run`
+
+A dry run asks no questions. It checks what is already on the Mac, prints each command it would run, and with Homebrew present lists which Brewfile entries are missing.
+
 Set `NO_COLOR=1` to turn off coloured output. To skip a step, comment out its line in the `STEPS` list at the bottom of the script.
 
 ## Dev Apps
